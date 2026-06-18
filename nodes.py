@@ -57,3 +57,37 @@ def research_node(state: AgentState) -> dict:
     all_sources = existing_sources + new_sources
 
     return {"sources": all_sources}
+
+
+
+def draft_node(state: AgentState) -> dict:
+    """
+    Writes a draft answer using the question, plan, and sources found so far.
+    Every claim should reference a source ID like [S1].
+    """
+    sources_text = "\n\n".join(
+        f"[{s['id']}] {s['title']}\n{s['snippet']}"
+        for s in state["sources"]
+    )
+
+    prompt = f"""You are writing a research answer. Use ONLY the sources below.
+Every factual claim or statistic MUST end with a citation like [S1] or [S2]
+matching the source it came from. Do not invent facts not found in the sources.
+
+Question: {state['question']}
+
+Research plan:
+{state['plan']}
+
+Sources:
+{sources_text}
+
+Write a clear, well-organized answer (3-5 sentences) with citations:"""
+
+    response = llm.invoke(prompt)
+    draft_text = response.content
+
+    print("\n=== DRAFT ===")
+    print(draft_text)
+
+    return {"draft": draft_text}
