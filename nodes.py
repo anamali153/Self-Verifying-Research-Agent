@@ -122,3 +122,82 @@ Otherwise, list ONLY real, confirmed problems, each on its own line:"""
     print(critique_text)
 
     return {"critique": critique_text}
+
+
+import re
+
+
+def extract_claims(draft: str) -> list:
+    """
+    Splits the draft into sentences and pairs each one with the
+    source ID(s) it cites, e.g. 'X happened [S1].' -> claim + S1.
+    """
+    sentences = re.split(r'(?<=[.!?])\s+', draft.strip())
+    extracted = []
+
+    for sentence in sentences:
+        citation_matches = re.findall(r'\[S(\d+)\]', sentence)
+        if citation_matches:
+            for cite_num in citation_matches:
+                extracted.append({
+                    "text": sentence,
+                    "source_id": f"S{cite_num}"
+                })
+
+    return extracted
+
+
+def verify_claims_node(state: AgentState) -> dict:
+    """
+    The key differentiator of this project: takes every cited claim
+    in the draft and checks whether the source's actual snippet
+    plausibly supports it, using the LLM as a focused fact-checker
+    rather than trusting citations blindly.
+    """
+    raw_claims = extract_claims(state["draft"])
+    sources_by_id = {s["id"]: s for s in state["sources"]}
+
+    verified_claims: list[Claim] = []
+
+    print("\n=== VERIFYING CLAIMS ===")
+
+    for raw_claim in raw_claims:
+        source_id = raw_claim["source_id"]
+        source = sources_by_id.get(source_id)
+
+        if not source:
+            # Citation points to a source that doesn't exist — definite problem
+            verified_claims.append({
+                "text": raw_claim["text"],
+                "source_id": source_id,
+                "verified": False,
+                "note": f"Citation {source_id} does not exist in sources"
+            })
+            print(f"  ✗ [{source_id}] INVALID — source not found")
+            continue
+
+        check_prompt = f"""Source snippet: "{source['snippet']}"
+
+Claim made: "{raw_claim['text']}"
+
+Does the source snippet support this claim? Answer with exactly one word:
+YES, NO, or PARTIAL. Then a 5-10 word reason.
+
+Answer:"""
+
+        response = llm.invoke(check_prompt)
+        answer = response.content.strip()
+
+        is_verified = answer.upper().startswith("YES")
+
+        verified_claims.append({
+            "text": raw_claim["text"],
+            "source_id": source_id,
+            "verified": is_verified,
+            "note": answer
+        })
+
+        status = "✓" if is_verified else "✗"
+        print(f"  {status} [{source_id}] {answer[:80]}")
+
+    return {"claims": verified_claims}

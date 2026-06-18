@@ -1,4 +1,4 @@
-from nodes import research_node, draft_node, critique_node
+from nodes import research_node, draft_node, verify_claims_node
 
 test_state = {
     "question": "what are the health benefits of intermittent fasting",
@@ -14,8 +14,12 @@ test_state["sources"] = research_result["sources"]
 draft_result = draft_node(test_state)
 test_state["draft"] = draft_result["draft"]
 
-# Step 3: Critique
-critique_result = critique_node(test_state)
+# Step 3: Verify Claims
+verify_result = verify_claims_node(test_state)
 
-print("\n=== CRITIQUE RESULT ===")
-print(critique_result["critique"])
+print("\n=== CLAIM VERIFICATION SUMMARY ===")
+for claim in verify_result["claims"]:
+    status = "VERIFIED" if claim["verified"] else "FLAGGED"
+    print(f"\n[{status}] Source {claim['source_id']}")
+    print(f"  Claim: {claim['text']}")
+    print(f"  Note:  {claim['note']}")
