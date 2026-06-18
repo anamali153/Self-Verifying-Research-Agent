@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Verified Research Agent</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(135deg, #f0fdf9 0%, #e6f7f1 50%, #f0fdf9 100%);
+    min-height: 100vh;
+    color: #1a3329;
+    padding: 40px 20px;
+  }
+
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 36px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, #0f6e56, #1d9e75);
+    color: white;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 100px;
+    margin-bottom: 16px;
+    letter-spacing: 0.02em;
+  }
+
+  h1 {
+    font-size: 32px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #085041, #1d9e75);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+
+  .subtitle {
+    color: #5a7a6f;
+    font-size: 15px;
+  }
+
+  .search-box {
+    background: white;
+    border-radius: 20px;
+    padding: 8px;
+    box-shadow: 0 8px 30px rgba(15, 110, 86, 0.12);
+    display: flex;
+    gap: 8px;
+    margin-bottom: 28px;
+  }
+
+  .search-box input {
+    flex: 1;
+    border: none;
+    outline: none;
+    padding: 14px 18px;
+    font-size: 15px;
+    background: transparent;
+    color: #1a3329;
+  }
+
+  .search-box input::placeholder {
+    color: #a3bdb3;
+  }
+
+  .search-box button {
+    background: linear-gradient(135deg, #0f6e56, #1d9e75);
+    color: white;
+    border: none;
+    padding: 14px 28px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    white-space: nowrap;
+  }
+
+  .search-box button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(15, 110, 86, 0.3);
+  }
+
+  .search-box button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .steps {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    padding: 0 8px;
+    display: none;
+  }
+
+  .steps.visible { display: flex; }
+
+  .step {
+    flex: 1;
+    text-align: center;
+    position: relative;
+    opacity: 0.35;
+    transition: opacity 0.4s ease;
+  }
+
+  .step.active {
+    opacity: 1;
+  }
+
+  .step.done {
+    opacity: 0.85;
+  }
+
+  .step-circle {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #e6f7f1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 8px;
+    font-size: 18px;
+    transition: all 0.4s ease;
+    border: 2px solid transparent;
+  }
+
+  .step.active .step-circle {
+    background: linear-gradient(135deg, #1d9e75, #5dcaa5);
+    box-shadow: 0 0 0 6px rgba(29, 158, 117, 0.15);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+
+  .step.done .step-circle {
+    background: #0f6e56;
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 6px rgba(29, 158, 117, 0.15); }
+    50% { box-shadow: 0 0 0 10px rgba(29, 158, 117, 0.05); }
+  }
+
+  .step-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #5a7a6f;
+  }
+
+  .step.active .step-label, .step.done .step-label {
+    color: #0f6e56;
+  }
+
+  .loading-text {
+    text-align: center;
+    color: #5a7a6f;
+    font-size: 13px;
+    margin-bottom: 28px;
+    min-height: 18px;
+    display: none;
+  }
+
+  .loading-text.visible { display: block; }
+
+  .result {
+    display: none;
+  }
+
+  .result.visible {
+    display: block;
+    animation: fadeUp 0.5s ease;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: white;
+    border-radius: 16px;
+    padding: 16px;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(15, 110, 86, 0.08);
+  }
+
+  .stat-number {
+    font-size: 26px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #0f6e56, #1d9e75);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: #5a7a6f;
+    margin-top: 4px;
+  }
+
+  .answer-card {
+    background: white;
+    border-radius: 20px;
+    padding: 24px 28px;
+    box-shadow: 0 8px 30px rgba(15, 110, 86, 0.1);
+    margin-bottom: 20px;
+  }
+
+  .answer-card h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5a7a6f;
+    margin-bottom: 14px;
+  }
+
+  .answer-text {
+    font-size: 16px;
+    line-height: 1.8;
+    color: #1a3329;
+  }
+
+  .cite {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 100px;
+    margin: 0 2px;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+
+  .cite:hover { transform: scale(1.1); }
+
+  .cite.verified {
+    background: #d4f1e6;
+    color: #0f6e56;
+  }
+
+  .cite.flagged {
+    background: #fde4e1;
+    color: #b8492f;
+  }
+
+  .trail-card {
+    background: white;
+    border-radius: 20px;
+    padding: 24px 28px;
+    box-shadow: 0 8px 30px rgba(15, 110, 86, 0.1);
+  }
+
+  .trail-card h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5a7a6f;
+    margin-bottom: 16px;
+  }
+
+  .trail-item {
+    display: flex;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f0f5f3;
+  }
+
+  .trail-item:last-child { border-bottom: none; }
+
+  .trail-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .trail-icon.verified {
+    background: #d4f1e6;
+    color: #0f6e56;
+  }
+
+  .trail-icon.flagged {
+    background: #fde4e1;
+    color: #b8492f;
+  }
+
+  .trail-text { flex: 1; }
+
+  .trail-claim {
+    font-size: 13px;
+    color: #1a3329;
+    margin-bottom: 3px;
+  }
+
+  .trail-note {
+    font-size: 12px;
+    color: #5a7a6f;
+  }
+
+  .sources-card {
+    margin-top: 20px;
+    background: white;
+    border-radius: 20px;
+    padding: 24px 28px;
+    box-shadow: 0 8px 30px rgba(15, 110, 86, 0.1);
+  }
+
+  .sources-card h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5a7a6f;
+    margin-bottom: 16px;
+  }
+
+  .source-item {
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+
+  .source-item a {
+    color: #0f6e56;
+    text-decoration: none;
+  }
+
+  .source-item a:hover { text-decoration: underline; }
+
+  .source-id {
+    font-weight: 700;
+    color: #5a7a6f;
+    margin-right: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <div class="badge">verified research agent</div>
+    <h1>ask, research, verify</h1>
+    <p class="subtitle">an agent that checks its own citations before answering</p>
+  </div>
+
+  <div class="search-box">
+    <input type="text" id="questionInput" placeholder="what are the benefits of strength training for people over 50" />
+    <button id="askButton" onclick="runResearch()">research</button>
+  </div>
+
+  <div class="steps" id="stepsBar">
+    <div class="step" data-step="plan">
+      <div class="step-circle">📋</div>
+      <div class="step-label">plan</div>
+    </div>
+    <div class="step" data-step="research">
+      <div class="step-circle">🔍</div>
+      <div class="step-label">research</div>
+    </div>
+    <div class="step" data-step="draft">
+      <div class="step-circle">✍️</div>
+      <div class="step-label">draft</div>
+    </div>
+    <div class="step" data-step="verify_claims">
+      <div class="step-circle">🛡️</div>
+      <div class="step-label">verify</div>
+    </div>
+    <div class="step" data-step="revise">
+      <div class="step-circle">🔁</div>
+      <div class="step-label">revise</div>
+    </div>
+  </div>
+
+  <p class="loading-text" id="loadingText"></p>
+
+  <div class="result" id="resultBox">
+    <div class="stats-row" id="statsRow"></div>
+    <div class="answer-card">
+      <h3>final answer</h3>
+      <div class="answer-text" id="answerText"></div>
+    </div>
+    <div class="trail-card">
+      <h3>verification trail</h3>
+      <div id="trailList"></div>
+    </div>
+    <div class="sources-card">
+      <h3>sources</h3>
+      <div id="sourcesList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_URL = "http://127.0.0.1:5000/api/research";
+
+const loadingMessages = [
+  "planning the research...",
+  "searching the web...",
+  "writing a draft answer...",
+  "checking every claim against its source...",
+  "fixing anything that didn't hold up..."
+];
+
+async function runResearch() {
+  const question = document.getElementById("questionInput").value.trim();
+  if (!question) return;
+
+  const button = document.getElementById("askButton");
+  const stepsBar = document.getElementById("stepsBar");
+  const loadingText = document.getElementById("loadingText");
+  const resultBox = document.getElementById("resultBox");
+
+  button.disabled = true;
+  button.textContent = "researching...";
+  stepsBar.classList.add("visible");
+  loadingText.classList.add("visible");
+  resultBox.classList.remove("visible");
+
+  document.querySelectorAll(".step").forEach(s => {
+    s.classList.remove("active", "done");
+  });
+
+  let msgIndex = 0;
+  loadingText.textContent = loadingMessages[0];
+  const stepOrder = ["plan", "research", "draft", "verify_claims", "revise"];
+  let stepIndex = 0;
+  document.querySelector('[data-step="plan"]').classList.add("active");
+
+  const interval = setInterval(() => {
+    if (stepIndex < stepOrder.length) {
+      document.querySelector(`[data-step="${stepOrder[stepIndex]}"]`).classList.remove("active");
+      document.querySelector(`[data-step="${stepOrder[stepIndex]}"]`).classList.add("done");
+    }
+    stepIndex = (stepIndex + 1) % stepOrder.length;
+    document.querySelector(`[data-step="${stepOrder[stepIndex]}"]`).classList.add("active");
+
+    msgIndex = (msgIndex + 1) % loadingMessages.length;
+    loadingText.textContent = loadingMessages[msgIndex];
+  }, 3500);
+
+  try {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question })
+    });
+
+    const data = await response.json();
+    clearInterval(interval);
+
+    document.querySelectorAll(".step").forEach(s => {
+      s.classList.remove("active");
+      s.classList.add("done");
+    });
+
+    renderResult(data);
+
+  } catch (err) {
+    clearInterval(interval);
+    loadingText.textContent = "something went wrong — is the backend running?";
+    console.error(err);
+  }
+
+  button.disabled = false;
+  button.textContent = "research";
+  loadingText.classList.remove("visible");
+}
+
+function renderResult(data) {
+  const resultBox = document.getElementById("resultBox");
+  const statsRow = document.getElementById("statsRow");
+  const answerText = document.getElementById("answerText");
+  const trailList = document.getElementById("trailList");
+  const sourcesList = document.getElementById("sourcesList");
+
+  const flaggedCount = data.claims.filter(c => !c.verified).length;
+
+  statsRow.innerHTML = `
+    <div class="stat-card">
+      <div class="stat-number">${data.sources.length}</div>
+      <div class="stat-label">sources found</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">${data.revision_count}</div>
+      <div class="stat-label">revision loops</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-number">${flaggedCount}</div>
+      <div class="stat-label">claims flagged</div>
+    </div>
+  `;
+
+  let answerHtml = data.final_answer;
+  data.claims.forEach(claim => {
+    const tag = `[${claim.source_id}]`;
+    const cls = claim.verified ? "verified" : "flagged";
+    const symbol = claim.verified ? "✓" : "✗";
+    const replacement = `<span class="cite ${cls}" title="${claim.note}">${claim.source_id} ${symbol}</span>`;
+    answerHtml = answerHtml.split(tag).join(replacement);
+  });
+  answerText.innerHTML = answerHtml;
+
+  trailList.innerHTML = data.claims.map(claim => `
+    <div class="trail-item">
+      <div class="trail-icon ${claim.verified ? 'verified' : 'flagged'}">
+        ${claim.verified ? "✓" : "✗"}
+      </div>
+      <div class="trail-text">
+        <div class="trail-claim">${claim.text}</div>
+        <div class="trail-note">${claim.note}</div>
+      </div>
+    </div>
+  `).join("");
+
+  sourcesList.innerHTML = data.sources.map(s => `
+    <div class="source-item">
+      <span class="source-id">[${s.id}]</span>
+      <a href="${s.url}" target="_blank">${s.title}</a>
+    </div>
+  `).join("");
+
+  resultBox.classList.add("visible");
+}
+
+document.getElementById("questionInput").addEventListener("keypress", function(e) {
+  if (e.key === "Enter") runResearch();
+});
+</script>
+
+</body>
+</html>

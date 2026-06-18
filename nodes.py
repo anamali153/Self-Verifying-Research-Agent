@@ -1,3 +1,4 @@
+import re
 from langchain_ollama import ChatOllama
 from ddgs import DDGS
 from state import AgentState, Source, Claim
@@ -31,7 +32,8 @@ Research plan:"""
 def research_node(state: AgentState) -> dict:
     """
     Takes the research plan and actually searches the web using DuckDuckGo.
-    Appends new sources to whatever's already been found.
+    Appends new sources to whatever's already been found, using a
+    persistent counter so source IDs never shift or get reused.
     """
     query = state["question"]
     existing_sources = state.get("sources", [])
@@ -40,12 +42,16 @@ def research_node(state: AgentState) -> dict:
 
     results = DDGS().text(query, max_results=4)
 
-    new_sources = []
-    start_index = len(existing_sources) + 1
+    # Find the highest existing source number, so new ones never collide
+    existing_numbers = [
+        int(s["id"][1:]) for s in existing_sources if s["id"][1:].isdigit()
+    ]
+    next_number = max(existing_numbers, default=0) + 1
 
+    new_sources = []
     for i, r in enumerate(results):
         source: Source = {
-            "id": f"S{start_index + i}",
+            "id": f"S{next_number + i}",
             "title": r.get("title", ""),
             "url": r.get("href", ""),
             "snippet": r.get("body", "")
@@ -54,7 +60,6 @@ def research_node(state: AgentState) -> dict:
         print(f"  [{source['id']}] {source['title']}")
 
     all_sources = existing_sources + new_sources
-
     return {"sources": all_sources}
 
 
@@ -124,9 +129,6 @@ Otherwise, list ONLY real, confirmed problems, each on its own line:"""
     return {"critique": critique_text}
 
 
-import re
-
-
 def extract_claims(draft: str) -> list:
     """
     Splits the draft into sentences and pairs each one with the
@@ -166,7 +168,6 @@ def verify_claims_node(state: AgentState) -> dict:
         source = sources_by_id.get(source_id)
 
         if not source:
-            # Citation points to a source that doesn't exist — definite problem
             verified_claims.append({
                 "text": raw_claim["text"],
                 "source_id": source_id,
@@ -201,3 +202,90 @@ Answer:"""
         print(f"  {status} [{source_id}] {answer[:80]}")
 
     return {"claims": verified_claims}
+
+
+def revise_node(state: AgentState) -> dict:
+    """
+    Rewrites the draft to fix flagged claims — either making them
+    more conservative to match what the source actually says,
+    or removing claims that aren't supported at all.
+    """
+    claims = state.get("claims", [])
+    flagged = [c for c in claims if not c["verified"]]
+
+    if not flagged:
+        return {"draft": state["draft"], "revision_count": state.get("revision_count", 0) + 1}
+
+    sources_by_id = {s["id"]: s for s in state["sources"]}
+
+    flagged_text = "\n".join(
+        f"- Claim: \"{c['text']}\"\n  Problem: {c['note']}\n  "
+        f"Actual source [{c['source_id']}] says: \"{sources_by_id.get(c['source_id'], {}).get('snippet', 'unknown')}\""
+        for c in flagged
+    )
+
+    prompt = f"""You previously wrote this research answer, but some claims
+were flagged as not actually supported by their cited sources.
+
+Original draft:
+{state['draft']}
+
+Flagged problems:
+{flagged_text}
+
+Rewrite the full answer, fixing the flagged claims by either:
+- Making the claim more conservative to match what the source actually says, or
+- Removing the claim entirely if it cannot be supported
+
+CRITICAL RULE: Never change a citation number. If a claim originally cited [S2],
+it must still cite [S2] if kept, never a different number. Do not renumber,
+reorder, or substitute citation tags under any circumstance.
+
+Keep all citation tags exactly as they were on claims that were NOT flagged.
+
+STRICT OUTPUT RULES:
+- Output ONLY the revised answer text.
+- No notes, no explanations of what you changed.
+- If you cannot find support for a claim in the sources, do NOT include that claim at all — do not write brackets like "[no source]" or similar. Omit the sentence entirely.
+
+Revised answer:"""
+
+    response = llm.invoke(prompt)
+    revised_text = response.content.strip()
+
+    print("\n=== REVISED DRAFT ===")
+    print(revised_text)
+
+    return {
+        "draft": revised_text,
+        "revision_count": state.get("revision_count", 0) + 1
+    }
+
+
+def decide_node(state: AgentState) -> dict:
+    """
+    Decides whether the loop should stop or continue.
+    Stops if: all claims are verified, OR we've hit the revision limit
+    (Budget Guard — prevents infinite loops).
+    """
+    claims = state.get("claims", [])
+    flagged = [c for c in claims if not c["verified"]]
+    revision_count = state.get("revision_count", 0)
+    max_revisions = state.get("max_revisions", 2)
+
+    all_verified = len(flagged) == 0
+    hit_limit = revision_count >= max_revisions
+
+    print(f"\n=== DECIDE ===")
+    print(f"Flagged claims: {len(flagged)} | Revisions used: {revision_count}/{max_revisions}")
+
+    if all_verified:
+        print("Decision: STOP — all claims verified")
+        return {"done": True, "final_answer": state["draft"]}
+
+    if hit_limit:
+        print("Decision: STOP — revision limit reached, returning best effort")
+        return {"done": True, "final_answer": state["draft"]}
+
+    print("Decision: CONTINUE — looping back to revise")
+    return {"done": False}
