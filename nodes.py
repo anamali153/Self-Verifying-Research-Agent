@@ -20,13 +20,12 @@ Question: {state['question']}
 Research plan:"""
 
     response = llm.invoke(prompt)
-    plan_text = response.content
+    plan_text = response.content.strip()
 
     print("\n=== PLAN ===")
     print(plan_text)
 
     return {"plan": plan_text}
-
 
 
 def research_node(state: AgentState) -> dict:
@@ -59,7 +58,6 @@ def research_node(state: AgentState) -> dict:
     return {"sources": all_sources}
 
 
-
 def draft_node(state: AgentState) -> dict:
     """
     Writes a draft answer using the question, plan, and sources found so far.
@@ -70,9 +68,8 @@ def draft_node(state: AgentState) -> dict:
         for s in state["sources"]
     )
 
-    prompt = f"""You are writing a research answer. Use ONLY the sources below.
-Every factual claim or statistic MUST end with a citation like [S1] or [S2]
-matching the source it came from. Do not invent facts not found in the sources.
+    prompt = f"""Write a research answer using ONLY the sources below.
+Every factual claim must end with a citation like [S1] or [S2].
 
 Question: {state['question']}
 
@@ -82,12 +79,46 @@ Research plan:
 Sources:
 {sources_text}
 
-Write a clear, well-organized answer (3-5 sentences) with citations:"""
+STRICT OUTPUT RULES:
+- Output ONLY the answer text itself.
+- Do NOT include any notes, explanations, or comments about your own process.
+- Do NOT write phrases like "Note:", "I've followed the instructions", or similar.
+- Do NOT use markdown headers or bullet points — plain sentences only.
+- Start directly with the first sentence of the answer.
+
+Answer:"""
 
     response = llm.invoke(prompt)
-    draft_text = response.content
+    draft_text = response.content.strip()
 
     print("\n=== DRAFT ===")
     print(draft_text)
 
     return {"draft": draft_text}
+
+
+def critique_node(state: AgentState) -> dict:
+    """
+    Acts as a strict editor reviewing the draft. Identifies gaps,
+    missing citations, or weak areas that need improvement.
+    """
+    prompt = f"""Review this research answer carefully, sentence by sentence.
+
+Question: {state['question']}
+
+Draft:
+{state['draft']}
+
+Check each sentence for a citation tag like [S1], [S2], etc.
+Before claiming a citation is missing, re-read the exact sentence text again to confirm.
+
+If the draft is genuinely good with no issues, respond with exactly: GOOD
+Otherwise, list ONLY real, confirmed problems, each on its own line:"""
+
+    response = llm.invoke(prompt)
+    critique_text = response.content.strip()
+
+    print("\n=== CRITIQUE ===")
+    print(critique_text)
+
+    return {"critique": critique_text}
